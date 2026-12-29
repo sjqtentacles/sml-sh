@@ -12,13 +12,22 @@ sig
     | Or of cmd * cmd                 (* left || right                  *)
     | Seq of cmd * cmd                (* left ; right                   *)
 
+  (* The line is incomplete or malformed; the argument says why. *)
+  exception Syntax of string
+
   (* `tokenize s` splits a command line into words and operator tokens,
      honoring single quotes ('...'), double quotes ("..."), and backslash
-     escapes. Operators (| || && ;) are returned as their literal strings. *)
+     escapes. Within single quotes every character is literal; within double
+     quotes a backslash escapes only $ ` " \ and newline. An escaped newline is
+     removed. Operators (| || && ;) are returned as their literal strings, so a
+     quoted operator looks the same here; `parseLine` tells them apart.
+     Raises Syntax on an unterminated quote or a trailing backslash. *)
   val tokenize : string -> string list
 
   (* `parseLine s` parses a command line into a `cmd`. Precedence (loosest
      first): `;`, then `&&`/`||` (left-associative, equal precedence), then `|`.
-     An empty line parses to `Echo []`. *)
+     An empty line parses to `Echo []`. `cd` with more than one argument is a
+     `Command`. Raises Syntax where `tokenize` does, and when a command is missing
+     beside an operator; a single `;` at the end of the line is allowed. *)
   val parseLine : string -> cmd
 end

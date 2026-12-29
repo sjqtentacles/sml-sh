@@ -50,4 +50,50 @@ fun run () = let
   val () = checkEq "a | b && c precedence"
              (S.And (S.Pipe (S.Command ("a", []), S.Command ("b", [])), S.Command ("c", [])),
               S.parseLine "a | b && c")
+
+  fun syntax name line =
+    check name ((ignore (S.parseLine line); false) handle S.Syntax _ => true)
+  fun cmd w = S.Command (w, [])
+
+  val () = section "quoted operators are words"
+  val () = checkEq "quoted |" (S.Echo ["|", "x"], S.parseLine "echo '|' x")
+  val () = checkEq "escaped ;" (S.Echo [";"], S.parseLine "echo \\;")
+  val () = checkEq "quoted && and ||" (S.Echo ["&&", "||"], S.parseLine "echo \"&&\" '||'")
+  val () = checkEq "partly quoted" (S.Echo ["|"] , S.parseLine "echo ''\\|")
+  val () = checkEq "beside a real one"
+             (S.Pipe (S.Echo ["|"], cmd "cat"), S.parseLine "echo '|'|cat")
+
+  val () = section "backslash in quotes"
+  val () = checkStringList "single: before the closing quote"
+             (["echo", "a\\", "b"], S.tokenize "echo 'a\\' b")
+  val () = checkStringList "single: elsewhere" (["a\\\"\\\nb\\\\"], S.tokenize "'a\\\"\\\nb\\\\'")
+  val () = checkStringList "double: kept before other characters"
+             (["grep", "\\.txt$", "C:\\dir", "\\'"], S.tokenize "grep \"\\.txt$\" \"C:\\dir\" \"\\'\"")
+  val () = checkStringList "double: removed before $ ` \" \\"
+             (["$`\"\\"], S.tokenize "\"\\$\\`\\\"\\\\\"")
+
+  val () = section "line continuation"
+  val () = checkStringList "in a word" (["ab"], S.tokenize "a\\\nb")
+  val () = checkStringList "in double quotes" (["ab"], S.tokenize "\"a\\\nb\"")
+  val () = checkStringList "between words" (["a", "b"], S.tokenize "a \\\n b")
+  val () = checkStringList "in an operator" (["a", "&&", "b", "||", "c"], S.tokenize "a &\\\n& b|\\\n|c")
+  val () = checkStringList "alone: no word" ([], S.tokenize "\\\n")
+
+  val () = section "incomplete lines"
+  val () = syntax "unterminated double quote" "echo \"abc"
+  val () = syntax "escaped closing quote" "echo \"abc\\\""
+  val () = syntax "unterminated single quote" "echo 'abc"
+  val () = syntax "trailing backslash" "echo abc\\"
+  val () = syntax "backslash at the end of a double quote" "echo \"abc\\"
+  val () = List.app (fn l => syntax ("missing command: " ^ l) l)
+             ["a &&", "a ||", "a |", "&& a", "|| a", "| a", "a && && b", "a | | b",
+              "a && | b", "a | && b", "; a", ";", ";;", "a ;; b", "a ; ;", "a && ;", "a ; && b"]
+  val () = checkEq "one trailing ;" (cmd "a", S.parseLine "a ;")
+  val () = checkEq "trailing ; after a sequence"
+             (S.Seq (cmd "a", cmd "b"), S.parseLine "a; b;")
+  val () = checkEq "blank line" (S.Echo [], S.parseLine " \t ")
+  val () = checkEq "empty quoted word is a command" (cmd "", S.parseLine "''")
+
+  val () = section "cd with extra arguments"
+  val () = checkEq "arguments kept" (S.Command ("cd", ["a", "b"]), S.parseLine "cd a b")
 in Harness.run () end end

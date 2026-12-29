@@ -19,6 +19,8 @@ datatype cmd =
   | Or of cmd * cmd
   | Seq of cmd * cmd
 
+exception Syntax of string
+
 val tokenize  : string -> string list
 val parseLine : string -> cmd
 ```
@@ -44,6 +46,9 @@ Sh.parseLine "echo a ; cd /"      (* Seq (Echo ["a"], Cd (SOME "/"))            
 
 Operator precedence, loosest first: `;`, then `&&`/`||` (left-associative, equal
 precedence), then `|` (tightest).
+
+An unterminated quote, a trailing backslash or a missing command (`a &&`,
+`| a`, `a ;; b`) raises `Syntax`. One trailing `;` is allowed.
 
 ## Scope and limitations
 
