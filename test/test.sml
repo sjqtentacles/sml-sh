@@ -52,7 +52,7 @@ fun run () = let
               S.parseLine "a | b && c")
 
   fun syntax name line =
-    check name ((ignore (S.parseLine line); false) handle S.Syntax _ => true)
+    check name ((ignore (S.parseLineStrict line); false) handle S.Syntax _ => true)
   fun cmd w = S.Command (w, [])
 
   val () = section "quoted operators are words"
@@ -88,7 +88,30 @@ fun run () = let
   val () = List.app (fn l => syntax ("missing command: " ^ l) l)
              ["a &&", "a ||", "a |", "&& a", "|| a", "| a", "a && && b", "a | | b",
               "a && | b", "a | && b", "; a", ";", ";;", "a ;; b", "a ; ;", "a && ;", "a ; && b"]
+  val () = check "tokenizeStrict: unterminated quote"
+             ((ignore (S.tokenizeStrict "a 'b"); false) handle S.Syntax _ => true)
+  val () = checkEq "strict accepts a complete line"
+             (S.parseLine "echo '|' x | b && c; d;", S.parseLineStrict "echo '|' x | b && c; d;")
+  val () = checkStringList "tokenizeStrict accepts a complete line"
+             (["a", "b c", "|", "d"], S.tokenizeStrict "a 'b c'|d")
+  val () = checkEq "strict: blank line" (S.Echo [], S.parseLineStrict " ")
+
+  val () = section "incomplete lines, lenient functions"
+  val () = List.app (fn (line, toks) =>
+               checkStringList ("tokenize: " ^ line) (toks, S.tokenize line))
+             [("echo \"abc", ["echo", "abc"]), ("echo 'abc", ["echo", "abc"]),
+              ("echo '", ["echo", ""]), ("echo abc\\", ["echo", "abc"]),
+              ("a \\", ["a"]), ("echo \"abc\\", ["echo", "abc\\"])]
+  val () = List.app (fn (line, expected) => checkEq ("parseLine: " ^ line) (expected, S.parseLine line))
+             [("echo \"abc", S.Echo ["abc"]),
+              ("a &&", S.And (cmd "a", S.Echo [])),
+              ("| a", S.Pipe (S.Echo [], cmd "a")),
+              ("a ;; b", S.Seq (cmd "a", cmd "b")),
+              ("a ; ;", cmd "a"), (";", S.Echo []), ("; a", S.Seq (S.Echo [], cmd "a"))]
+
+  val () = section "trailing ;"
   val () = checkEq "one trailing ;" (cmd "a", S.parseLine "a ;")
+  val () = checkEq "strict: one trailing ;" (cmd "a", S.parseLineStrict "a ;")
   val () = checkEq "trailing ; after a sequence"
              (S.Seq (cmd "a", cmd "b"), S.parseLine "a; b;")
   val () = checkEq "blank line" (S.Echo [], S.parseLine " \t ")
