@@ -19,8 +19,12 @@ datatype cmd =
   | Or of cmd * cmd
   | Seq of cmd * cmd
 
-val tokenize  : string -> string list
-val parseLine : string -> cmd
+exception Syntax of string
+
+val tokenize        : string -> string list
+val tokenizeStrict  : string -> string list
+val parseLine       : string -> cmd
+val parseLineStrict : string -> cmd
 ```
 
 ### Tokenizing
@@ -44,6 +48,12 @@ Sh.parseLine "echo a ; cd /"      (* Seq (Echo ["a"], Cd (SOME "/"))            
 
 Operator precedence, loosest first: `;`, then `&&`/`||` (left-associative, equal
 precedence), then `|` (tightest).
+
+`tokenize` and `parseLine` accept every line: an unterminated quote ends with
+the line, a trailing backslash is dropped, and a missing command (`a &&`, `| a`)
+is `Echo []`, or skipped after a `;` (`a ;; b`). `tokenizeStrict` and
+`parseLineStrict` raise `Syntax` for these instead. One trailing `;` is always
+allowed.
 
 ## Scope and limitations
 
